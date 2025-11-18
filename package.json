@@ -1,0 +1,30 @@
+{
+  "name": "org-knowledge-graph-hub",
+  "version": "1.0.0",
+  "description": "Organization knowledge graph hub for managing relationships between people, projects, documents, and systems",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "dev:backend": "npm run dev -w backend",
+    "dev:frontend": "npm run dev -w frontend",
+    "build": "npm run build -w backend && npm run build -w frontend",
+    "db:up": "docker-compose up -d",
+    "db:down": "docker-compose down",
+    "seed": "npm run seed -w backend"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  },
+  "keywords": [
+    "knowledge-graph",
+    "organization",
+    "graph-database",
+    "visualization"
+  ],
+  "author": "",
+  "license": "MIT"
+}
