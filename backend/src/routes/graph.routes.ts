@@ -1,47 +1,35 @@
 import { FastifyInstance } from 'fastify';
 import graphService from '../services/graph.service';
-import { NodeType } from '../types';
-
-interface GraphQuery {
-  id: string;
-  type?: NodeType;
-  depth?: string;
-}
+import { graphQuerySchema } from '../lib/validation';
+import { recordCounter, recordHistogram } from '../lib/metrics';
 
 export async function graphRoutes(fastify: FastifyInstance) {
   // Get neighborhood of a node
-  fastify.get<{ Querystring: GraphQuery }>('/graph', async (request, reply) => {
-    try {
-      const { id, type, depth = '2' } = request.query;
+  fastify.get('/graph', async (request, reply) => {
+    const startTime = Date.now();
+    const query = graphQuerySchema.parse(request.query);
 
-      if (!id) {
-        reply.code(400).send({ error: 'Query parameter "id" is required' });
-        return;
-      }
+    const result = await graphService.getNeighborhood(query);
 
-      const result = await graphService.getNeighborhood({
-        id,
-        type,
-        depth: parseInt(depth, 10),
-      });
+    recordCounter('graph.neighborhood.retrieved', 1, { depth: query.depth });
+    recordHistogram('graph.neighborhood.duration', Date.now() - startTime);
+    recordGauge('graph.neighborhood.nodes_returned', result.nodes.length);
+    recordGauge('graph.neighborhood.edges_returned', result.edges.length);
 
-      reply.send(result);
-    } catch (error: any) {
-      if (error.message.includes('not found')) {
-        reply.code(404).send({ error: error.message });
-        return;
-      }
-      reply.code(500).send({ error: error.message });
-    }
+    reply.send(result);
   });
 
   // Get graph statistics
   fastify.get('/graph/stats', async (request, reply) => {
-    try {
-      const stats = await graphService.getGraphStats();
-      reply.send(stats);
-    } catch (error: any) {
-      reply.code(500).send({ error: error.message });
-    }
+    const stats = await graphService.getGraphStats();
+
+    recordCounter('graph.stats.retrieved', 1);
+    reply.send(stats);
   });
+}
+
+function recordGauge(name: string, value: number) {
+  // Import at the top would be better, but this is a quick fix
+  const { recordGauge: recordGaugeMetric } = require('../lib/metrics');
+  recordGaugeMetric(name, value);
 }

@@ -1,101 +1,86 @@
-import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import { FastifyInstance } from 'fastify';
 import nodeService from '../services/node.service';
-import { CreateNodeInput, UpdateNodeInput, NodeType } from '../types';
-
-interface ListNodesQuery {
-  type?: NodeType;
-  limit?: string;
-  offset?: string;
-}
-
-interface SearchNodesQuery {
-  q: string;
-  type?: NodeType;
-}
+import {
+  createNodeSchema,
+  updateNodeSchema,
+  nodeIdSchema,
+  listNodesQuerySchema,
+  searchNodesQuerySchema,
+} from '../lib/validation';
+import { NotFoundError } from '../lib/errors';
+import { recordCounter, recordHistogram } from '../lib/metrics';
 
 export async function nodeRoutes(fastify: FastifyInstance) {
   // Create a node
-  fastify.post<{ Body: CreateNodeInput }>('/nodes', async (request, reply) => {
-    try {
-      const node = await nodeService.createNode(request.body);
-      reply.code(201).send(node);
-    } catch (error: any) {
-      reply.code(400).send({ error: error.message });
-    }
+  fastify.post('/nodes', async (request, reply) => {
+    const startTime = Date.now();
+    const input = createNodeSchema.parse(request.body);
+
+    const node = await nodeService.createNode(input);
+
+    recordCounter('nodes.created', 1, { type: node.type });
+    recordHistogram('nodes.create.duration', Date.now() - startTime);
+
+    reply.code(201).send(node);
   });
 
   // Get a node by ID
   fastify.get<{ Params: { id: string } }>('/nodes/:id', async (request, reply) => {
-    try {
-      const node = await nodeService.getNodeById(request.params.id);
-      if (!node) {
-        reply.code(404).send({ error: 'Node not found' });
-        return;
-      }
-      reply.send(node);
-    } catch (error: any) {
-      reply.code(500).send({ error: error.message });
+    const { id } = nodeIdSchema.parse({ id: request.params.id });
+
+    const node = await nodeService.getNodeById(id);
+    if (!node) {
+      throw new NotFoundError('Node', id);
     }
+
+    recordCounter('nodes.retrieved', 1, { type: node.type });
+    reply.send(node);
   });
 
   // List nodes with optional filtering
-  fastify.get<{ Querystring: ListNodesQuery }>('/nodes', async (request, reply) => {
-    try {
-      const { type, limit = '100', offset = '0' } = request.query;
-      const nodes = await nodeService.listNodes(
-        type,
-        parseInt(limit, 10),
-        parseInt(offset, 10)
-      );
-      reply.send(nodes);
-    } catch (error: any) {
-      reply.code(500).send({ error: error.message });
-    }
+  fastify.get('/nodes', async (request, reply) => {
+    const query = listNodesQuerySchema.parse(request.query);
+
+    const nodes = await nodeService.listNodes(query.type, query.limit, query.offset);
+
+    recordCounter('nodes.listed', 1, { type: query.type || 'all' });
+    reply.send(nodes);
   });
 
   // Update a node
-  fastify.patch<{ Params: { id: string }; Body: UpdateNodeInput }>(
-    '/nodes/:id',
-    async (request, reply) => {
-      try {
-        const node = await nodeService.updateNode(request.params.id, request.body);
-        if (!node) {
-          reply.code(404).send({ error: 'Node not found' });
-          return;
-        }
-        reply.send(node);
-      } catch (error: any) {
-        reply.code(400).send({ error: error.message });
-      }
+  fastify.patch<{ Params: { id: string } }>('/nodes/:id', async (request, reply) => {
+    const { id } = nodeIdSchema.parse({ id: request.params.id });
+    const input = updateNodeSchema.parse(request.body);
+
+    const node = await nodeService.updateNode(id, input);
+    if (!node) {
+      throw new NotFoundError('Node', id);
     }
-  );
+
+    recordCounter('nodes.updated', 1, { type: node.type });
+    reply.send(node);
+  });
 
   // Delete a node
   fastify.delete<{ Params: { id: string } }>('/nodes/:id', async (request, reply) => {
-    try {
-      const deleted = await nodeService.deleteNode(request.params.id);
-      if (!deleted) {
-        reply.code(404).send({ error: 'Node not found' });
-        return;
-      }
-      reply.code(204).send();
-    } catch (error: any) {
-      reply.code(500).send({ error: error.message });
+    const { id } = nodeIdSchema.parse({ id: request.params.id });
+
+    const deleted = await nodeService.deleteNode(id);
+    if (!deleted) {
+      throw new NotFoundError('Node', id);
     }
+
+    recordCounter('nodes.deleted', 1);
+    reply.code(204).send();
   });
 
   // Search nodes
-  fastify.get<{ Querystring: SearchNodesQuery }>('/nodes/search', async (request, reply) => {
-    try {
-      const { q, type } = request.query;
-      if (!q) {
-        reply.code(400).send({ error: 'Query parameter "q" is required' });
-        return;
-      }
-      const nodes = await nodeService.searchNodes(q, type);
-      reply.send(nodes);
-    } catch (error: any) {
-      reply.code(500).send({ error: error.message });
-    }
+  fastify.get('/nodes/search', async (request, reply) => {
+    const query = searchNodesQuerySchema.parse(request.query);
+
+    const nodes = await nodeService.searchNodes(query.q, query.type);
+
+    recordCounter('nodes.searched', 1, { type: query.type || 'all' });
+    reply.send(nodes);
   });
 }

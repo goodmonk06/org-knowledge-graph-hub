@@ -12,9 +12,22 @@
     "dev:backend": "npm run dev -w backend",
     "dev:frontend": "npm run dev -w frontend",
     "build": "npm run build -w backend && npm run build -w frontend",
-    "db:up": "docker-compose up -d",
-    "db:down": "docker-compose down",
-    "seed": "npm run seed -w backend"
+    "start": "npm run start -w backend & npm run start -w frontend",
+    "test": "npm run test -w backend",
+    "test:watch": "npm run test:watch -w backend",
+    "lint": "npm run lint -w backend",
+    "typecheck": "npm run typecheck -w backend",
+    "format": "npm run format -w backend",
+    "db:up": "docker-compose -f docker-compose.dev.yml up -d",
+    "db:down": "docker-compose -f docker-compose.dev.yml down",
+    "db:migrate": "npm run db:migrate -w backend",
+    "db:seed": "npm run db:seed -w backend",
+    "db:reset": "npm run db:reset -w backend",
+    "db:setup": "npm run db:up && sleep 3 && npm run db:migrate && npm run db:seed",
+    "docker:build": "docker-compose build",
+    "docker:up": "docker-compose up -d",
+    "docker:down": "docker-compose down",
+    "docker:logs": "docker-compose logs -f"
   },
   "devDependencies": {
     "concurrently": "^8.2.2"

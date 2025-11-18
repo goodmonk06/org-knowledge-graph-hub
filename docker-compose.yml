@@ -11,9 +11,52 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - ./postgres-data:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U graph_user -d knowledge_graph"]
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - knowledge-graph-network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: knowledge-graph-backend
+    environment:
+      PORT: 3001
+      DATABASE_URL: postgresql://graph_user:graph_password@postgres:5432/knowledge_graph
+      NODE_ENV: production
+      LOG_LEVEL: info
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - knowledge-graph-network
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: knowledge-graph-frontend
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:3001
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    networks:
+      - knowledge-graph-network
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+
+networks:
+  knowledge-graph-network:
+    driver: bridge
